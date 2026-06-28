@@ -1,0 +1,2 @@
+-- RLS is handled in 001_schema.sql with public policies.
+-- This file is intentionally empty — kept for migration numbering consistency.

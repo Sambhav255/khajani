@@ -1,0 +1,16 @@
+{
+  "name": "Khajani",
+  "short_name": "Khajani",
+  "description": "Your shared restaurant treasure for the Kathmandu Valley",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f43f5e",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}
