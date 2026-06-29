@@ -64,7 +64,13 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
     const ok = await updateStatus(place!.id, status);
     if (!ok) { setToast('Could not update status. Try again.'); return; }
     if (status === 'visited') setRatingModalOpen(true);
-    if (status === 'planned' && !place!.planned_date) setShowDatePicker(true);
+    if (status === 'planned') setShowDatePicker(true);
+  }
+
+  async function handlePlanAgain() {
+    const ok = await updateStatus(place!.id, 'planned');
+    if (!ok) { setToast('Could not update status. Try again.'); return; }
+    setShowDatePicker(true);
   }
 
   async function handleSavePlannedDate() {
@@ -156,19 +162,30 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
               <button
                 key={s}
                 onClick={() => handleStatusChange(s)}
+                disabled={place.status === 'visited' && s !== 'visited'}
                 className={cn(
                   'flex-1 py-2.5 px-2 rounded-xl text-xs font-semibold transition-all border',
                   place.status === s
                     ? 'bg-rose-500 text-white border-rose-500 shadow-sm shadow-rose-200'
                     : i <= currentIdx
                     ? 'bg-rose-50 text-rose-500 border-rose-200'
-                    : 'bg-white text-gray-400 border-gray-200'
+                    : 'bg-white text-gray-400 border-gray-200',
+                  place.status === 'visited' && s !== 'visited' ? 'opacity-40 cursor-not-allowed' : ''
                 )}
               >
                 {STATUS_LABELS[s]}
               </button>
             ))}
           </div>
+          {/* Plan to go again — shown only when already visited */}
+          {place.status === 'visited' && (
+            <button
+              onClick={handlePlanAgain}
+              className="mt-2.5 w-full py-2.5 rounded-xl text-xs font-semibold border-2 border-dashed border-rose-200 text-rose-400 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50 active:scale-[0.98] transition-all"
+            >
+              Plan to go again →
+            </button>
+          )}
         </div>
 
         {/* Planned date */}
@@ -197,14 +214,23 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
 
-        {/* Ratings */}
-        {place.status === 'visited' && (
+        {/* Ratings — always visible when ratings exist, even when re-planning a return visit */}
+        {(place.status === 'visited' || myRating || partnerRating) && (
           <div>
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Ratings</p>
-              <Button size="sm" variant="secondary" onClick={() => setRatingModalOpen(true)}>
-                {myRating ? 'Update' : 'Rate this place'}
-              </Button>
+              <div>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  {place.status !== 'visited' && (myRating || partnerRating) ? 'Last visit' : 'Ratings'}
+                </p>
+                {place.status === 'planned' && (myRating || partnerRating) && (
+                  <p className="text-xs text-gray-400 mt-0.5">You can update your rating after the next visit</p>
+                )}
+              </div>
+              {place.status === 'visited' && (
+                <Button size="sm" variant="secondary" onClick={() => setRatingModalOpen(true)}>
+                  {myRating ? 'Update' : 'Rate this place'}
+                </Button>
+              )}
             </div>
             <RatingDisplay
               myRating={myRating}
