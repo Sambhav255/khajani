@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Modal } from '@/components/ui/Modal';
+import { Toast } from '@/components/ui/Toast';
 import { RatingDisplay } from '@/components/ratings/StarRatingDisplay';
 import { RatingForm } from '@/components/ratings/RatingForm';
 import { usePlaces } from '@/hooks/usePlaces';
@@ -31,21 +32,23 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
   const { myName, partnerName } = useIdentityContext();
   const [ratingModalOpen, setRatingModalOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [plannedDate, setPlannedDateState] = useState('');
+  const [toast, setToast] = useState<string>('');
 
   const place: Place | undefined = places.find((p) => p.id === id);
 
   useEffect(() => {
-    if (place?.planned_date) setPlannedDateState(place.planned_date);
+    setPlannedDateState(place?.planned_date ?? '');
   }, [place?.planned_date]);
 
   if (!place) {
     return (
       <div className="max-w-lg mx-auto">
-        <TopBar title={loading ? '' : 'Place'} showBack />
+        <TopBar title={loading || deleting ? '' : 'Place'} showBack />
         <div className="flex items-center justify-center h-64">
-          {loading ? (
+          {loading || deleting ? (
             <div className="w-8 h-8 border-2 border-rose-400 border-t-transparent rounded-full animate-spin" />
           ) : (
             <p className="text-gray-400">Place not found</p>
@@ -58,18 +61,35 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
   const currentIdx = STATUS_ORDER.indexOf(place.status);
 
   async function handleStatusChange(status: PlaceStatus) {
-    await updateStatus(place!.id, status);
+    const ok = await updateStatus(place!.id, status);
+    if (!ok) { setToast('Could not update status. Try again.'); return; }
     if (status === 'visited') setRatingModalOpen(true);
+    if (status === 'planned' && !place!.planned_date) setShowDatePicker(true);
   }
 
   async function handleSavePlannedDate() {
-    await setPlannedDate(place!.id, plannedDate || null);
+    const ok = await setPlannedDate(place!.id, plannedDate || null);
+    if (!ok) { setToast('Could not save date. Try again.'); return; }
+    setShowDatePicker(false);
+  }
+
+  async function handleClearPlannedDate() {
+    const ok = await setPlannedDate(place!.id, null);
+    if (!ok) { setToast('Could not clear date. Try again.'); return; }
+    setPlannedDateState('');
     setShowDatePicker(false);
   }
 
   async function handleDelete() {
-    await deletePlace(place!.id);
-    router.push('/wishlist');
+    setDeleting(true);
+    const ok = await deletePlace(place!.id);
+    setDeleting(false);
+    if (ok) {
+      router.push('/wishlist');
+    } else {
+      setDeleteConfirm(false);
+      setToast('Could not delete. Try again.');
+    }
   }
 
   const directionUrl = place.lat && place.lng
@@ -77,8 +97,10 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
     : null;
 
   const weekdayText = (place.hours?.weekday_text as string[] | undefined) ?? [];
-  const todayDow = new Date().getDay(); // 0=Sun
-  const todayIdx = todayDow === 0 ? 6 : todayDow - 1; // Google: 0=Mon
+  const todayDow = new Date().getDay();
+  const todayIdx = todayDow === 0 ? 6 : todayDow - 1;
+
+  const priceStr = place.price_level ? priceSymbol(place.price_level) : null;
 
   return (
     <div className="max-w-lg mx-auto pb-6">
@@ -116,7 +138,7 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-400 mt-1.5">
             {place.area && <span>{place.area}</span>}
             {place.cuisine && <span>· {place.cuisine}</span>}
-            {place.price_level != null && <span>· {priceSymbol(place.price_level)}</span>}
+            {priceStr && <span>· {priceStr}</span>}
             {place.google_rating && <span>· ★ {place.google_rating}</span>}
           </div>
           {place.address && <p className="text-sm text-gray-400 mt-1">{place.address}</p>}
@@ -169,7 +191,7 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
                 <DatePicker value={plannedDate} onChange={setPlannedDateState} className="flex-1" />
                 <Button size="sm" onClick={handleSavePlannedDate}>Save</Button>
                 {place.planned_date && (
-                  <Button size="sm" variant="ghost" onClick={() => { setPlannedDate(place.id, null); setShowDatePicker(false); }}>Clear</Button>
+                  <Button size="sm" variant="ghost" onClick={handleClearPlannedDate}>Clear</Button>
                 )}
               </div>
             )}
@@ -228,25 +250,38 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
         )}
       </div>
 
-      {/* Rating Modal */}
+      {/* Rating Modal — key forces remount when rating data loads, fixing stale star state */}
       <Modal open={ratingModalOpen} onClose={() => setRatingModalOpen(false)} title="Rate this place">
         <RatingForm
+          key={myRating?.id ?? 'new-rating'}
           existing={myRating}
           onSave={async (stars, note, date) => {
-            await upsertRating(stars, note, date);
-            setRatingModalOpen(false);
+            const ok = await upsertRating(stars, note, date);
+            if (ok) {
+              setRatingModalOpen(false);
+            } else {
+              setToast('Could not save rating. Try again.');
+            }
           }}
         />
       </Modal>
 
       {/* Delete confirm modal */}
       <Modal open={deleteConfirm} onClose={() => setDeleteConfirm(false)} title="Remove place?">
-        <p className="text-sm text-gray-500 mb-5">This will remove <strong>{place.name}</strong> from your shared list for both of you.</p>
+        <p className="text-sm text-gray-500 mb-5">
+          This will remove <strong>{place.name}</strong> from your shared list for both of you.
+        </p>
         <div className="flex gap-3">
-          <Button variant="secondary" className="flex-1" onClick={() => setDeleteConfirm(false)}>Cancel</Button>
-          <Button variant="danger" className="flex-1" onClick={handleDelete}>Remove</Button>
+          <Button variant="secondary" className="flex-1" onClick={() => setDeleteConfirm(false)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button variant="danger" className="flex-1" onClick={handleDelete} disabled={deleting}>
+            {deleting ? 'Removing…' : 'Remove'}
+          </Button>
         </div>
       </Modal>
+
+      {toast && <Toast message={toast} type="error" onDismiss={() => setToast('')} />}
     </div>
   );
 }

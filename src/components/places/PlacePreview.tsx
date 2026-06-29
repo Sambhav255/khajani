@@ -28,7 +28,7 @@ export function PlacePreview({ details, cuisine, note, onCuisineChange, onNoteCh
         <p className="text-sm text-gray-500 mt-0.5">{details.address}</p>
         <div className="flex gap-3 mt-2 text-sm text-gray-500">
           {details.google_rating && <span>★ {details.google_rating}</span>}
-          {details.price_level != null && <span>{priceSymbol(details.price_level)}</span>}
+          {!!details.price_level && <span>{priceSymbol(details.price_level)}</span>}
           {details.area && <span>{details.area}</span>}
         </div>
       </div>

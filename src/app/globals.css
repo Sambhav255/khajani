@@ -15,6 +15,11 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Safe area padding for top notch/Dynamic Island */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 /* Hide scrollbar */
 .scrollbar-none {
   -ms-overflow-style: none;
@@ -22,4 +27,9 @@ body {
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none;
+}
+
+/* Prevent iOS Safari from auto-zooming on input focus (requires >= 16px) */
+input, textarea, select {
+  font-size: 16px !important;
 }

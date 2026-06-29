@@ -6,6 +6,7 @@ import { TopBar } from '@/components/layout/TopBar';
 import { PlaceSearch } from '@/components/places/PlaceSearch';
 import { PlacePreview } from '@/components/places/PlacePreview';
 import { Button } from '@/components/ui/Button';
+import { Toast } from '@/components/ui/Toast';
 import { usePlaces } from '@/hooks/usePlaces';
 import { PlaceDetails } from '@/lib/google/places';
 
@@ -20,9 +21,15 @@ export default function AddPlacePage() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [manualName, setManualName] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const isManual = selected?.google_place_id === '';
   const effectiveName = isManual ? manualName : (selected?.name ?? '');
+
+  // Show the typed name in the preview while user is entering it manually
+  const previewDetails = selected
+    ? (isManual ? { ...selected, name: manualName || 'New place' } : selected)
+    : null;
 
   function handleSelect(details: PlaceDetails) {
     setSelected(details);
@@ -33,15 +40,17 @@ export default function AddPlacePage() {
   }
 
   async function handleSave() {
-    if (!selected) return;
+    if (!selected || !effectiveName) return;
     setSaving(true);
+    setErrorMsg('');
     const place = await addPlace({
       name: effectiveName,
-      google_place_id: selected.google_place_id,
-      address: selected.address,
+      google_place_id: isManual ? undefined : (selected.google_place_id || undefined),
+      address: isManual ? undefined : (selected.address || undefined),
       area: selected.area ?? undefined,
-      lat: selected.lat,
-      lng: selected.lng,
+      // Don't store hardcoded city-center coords for manual entries
+      lat: isManual ? undefined : (selected.lat || undefined),
+      lng: isManual ? undefined : (selected.lng || undefined),
       photo_url: selected.photo_url ?? undefined,
       hours: selected.hours ?? undefined,
       google_rating: selected.google_rating ?? undefined,
@@ -50,7 +59,12 @@ export default function AddPlacePage() {
       note: note || undefined,
     });
     setSaving(false);
-    if (place) router.push(`/places/${place.id}`);
+    if (place) {
+      // replace so back-from-detail goes to wishlist, not this confirm screen
+      router.replace(`/places/${place.id}`);
+    } else {
+      setErrorMsg('Could not save. Check your connection and try again.');
+    }
   }
 
   return (
@@ -58,15 +72,15 @@ export default function AddPlacePage() {
       <TopBar
         title={step === 'search' ? 'Add a place' : 'Confirm'}
         showBack={step === 'confirm'}
+        onBack={step === 'confirm' ? () => setStep('search') : undefined}
       />
 
       <div className="px-4 py-4 flex flex-col gap-5">
         {step === 'search' ? (
           <>
-            <p className="text-sm text-gray-500">Search for a restaurant or café in the Kathmandu Valley</p>
+            <p className="text-sm text-gray-400">Search for a restaurant or café in the Kathmandu Valley</p>
             <PlaceSearch onSelect={handleSelect} />
 
-            {/* Manual fallback */}
             <div className="text-center">
               <p className="text-xs text-gray-400">
                 Can't find it?{' '}
@@ -77,23 +91,24 @@ export default function AddPlacePage() {
                       google_place_id: '',
                       address: '',
                       area: null,
-                      lat: 27.7172,
-                      lng: 85.3240,
+                      lat: 0,
+                      lng: 0,
                       photo_url: null,
                       hours: null,
                       google_rating: null,
                       price_level: null,
                     });
+                    setManualName('');
                     setStep('confirm');
                   }}
-                  className="text-orange-500 font-medium"
+                  className="text-rose-500 font-medium"
                 >
                   Add manually
                 </button>
               </p>
             </div>
           </>
-        ) : selected ? (
+        ) : previewDetails ? (
           <>
             {isManual && (
               <div>
@@ -104,12 +119,12 @@ export default function AddPlacePage() {
                   onChange={(e) => setManualName(e.target.value)}
                   placeholder="e.g. Roadhouse Café"
                   autoFocus
-                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-rose-400"
                 />
               </div>
             )}
             <PlacePreview
-              details={selected}
+              details={previewDetails}
               cuisine={cuisine}
               note={note}
               onCuisineChange={setCuisine}
@@ -126,6 +141,10 @@ export default function AddPlacePage() {
           </>
         ) : null}
       </div>
+
+      {errorMsg && (
+        <Toast message={errorMsg} type="error" onDismiss={() => setErrorMsg('')} />
+      )}
     </div>
   );
 }

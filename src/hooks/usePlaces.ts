@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Place, PlaceStatus, AddPlaceInput } from '@/types';
 
 export function usePlaces() {
+  const supabase = useRef(createClient()).current;
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
-  const supabase = createClient();
 
   const fetchPlaces = useCallback(async () => {
     const { data } = await supabase
@@ -16,7 +16,7 @@ export function usePlaces() {
       .order('created_at', { ascending: false });
     setPlaces(data ?? []);
     setLoading(false);
-  }, []);
+  }, [supabase]);
 
   useEffect(() => {
     fetchPlaces();
@@ -25,7 +25,7 @@ export function usePlaces() {
   // Realtime subscription — keeps both devices in sync
   useEffect(() => {
     const channel = supabase
-      .channel('places-changes')
+      .channel('khajani-places')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'places' },
@@ -44,7 +44,7 @@ export function usePlaces() {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, []);
+  }, [supabase]);
 
   async function addPlace(input: AddPlaceInput): Promise<Place | null> {
     const { data, error } = await supabase
@@ -52,28 +52,51 @@ export function usePlaces() {
       .insert(input)
       .select()
       .single();
-    if (error) { console.error(error); return null; }
+    if (error) { console.error('addPlace:', error); return null; }
     return data;
   }
 
-  async function updateStatus(placeId: string, status: PlaceStatus) {
+  async function updateStatus(placeId: string, status: PlaceStatus): Promise<boolean> {
     const updates: Partial<Place> = { status };
     if (status === 'visited' || status === 'want_to_try') updates.planned_date = null;
-    await supabase.from('places').update(updates).eq('id', placeId);
+    // Optimistic update — UI responds immediately regardless of realtime
+    setPlaces((prev) => prev.map((p) => p.id === placeId ? { ...p, ...updates } : p));
+    const { error } = await supabase.from('places').update(updates).eq('id', placeId);
+    if (error) {
+      console.error('updateStatus:', error);
+      fetchPlaces(); // revert on failure
+      return false;
+    }
+    return true;
   }
 
-  async function setPlannedDate(placeId: string, date: string | null) {
-    const updates: Partial<Place> = { planned_date: date };
-    updates.status = date ? 'planned' : 'want_to_try';
-    await supabase.from('places').update(updates).eq('id', placeId);
+  async function setPlannedDate(placeId: string, date: string | null): Promise<boolean> {
+    const updates: Partial<Place> = {
+      planned_date: date,
+      status: date ? 'planned' : 'want_to_try',
+    };
+    setPlaces((prev) => prev.map((p) => p.id === placeId ? { ...p, ...updates } : p));
+    const { error } = await supabase.from('places').update(updates).eq('id', placeId);
+    if (error) {
+      console.error('setPlannedDate:', error);
+      fetchPlaces();
+      return false;
+    }
+    return true;
   }
 
-  async function updatePlace(placeId: string, updates: Partial<Place>) {
-    await supabase.from('places').update(updates).eq('id', placeId);
+  async function updatePlace(placeId: string, updates: Partial<Place>): Promise<boolean> {
+    setPlaces((prev) => prev.map((p) => p.id === placeId ? { ...p, ...updates } : p));
+    const { error } = await supabase.from('places').update(updates).eq('id', placeId);
+    if (error) { console.error('updatePlace:', error); fetchPlaces(); return false; }
+    return true;
   }
 
-  async function deletePlace(placeId: string) {
-    await supabase.from('places').delete().eq('id', placeId);
+  async function deletePlace(placeId: string): Promise<boolean> {
+    const { error } = await supabase.from('places').delete().eq('id', placeId);
+    if (error) { console.error('deletePlace:', error); return false; }
+    setPlaces((prev) => prev.filter((p) => p.id !== placeId));
+    return true;
   }
 
   return { places, loading, addPlace, updateStatus, setPlannedDate, updatePlace, deletePlace, refetch: fetchPlaces };

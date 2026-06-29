@@ -17,7 +17,7 @@ export default function MapPage() {
   const { places } = usePlaces();
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-5rem)]">
+    <div className="flex flex-col h-[calc(100dvh-5rem-env(safe-area-inset-bottom,0px))]">
       <TopBar title="Map" />
       <div className="flex-1 relative overflow-hidden">
         <KhajaniMap places={places} />

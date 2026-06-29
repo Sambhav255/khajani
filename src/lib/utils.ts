@@ -15,8 +15,8 @@ export function formatDate(dateStr: string): string {
 }
 
 export function priceSymbol(level: number | null): string {
-  if (level === null) return '';
-  return '₨'.repeat(Math.max(1, level));
+  if (!level) return ''; // handles null and 0 (free)
+  return '₨'.repeat(level);
 }
 
 export function statusLabel(status: PlaceStatus): string {

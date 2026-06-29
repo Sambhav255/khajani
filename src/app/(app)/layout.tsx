@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
-      <div className="min-h-screen pb-20">
+      <div className="min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom,0px))]">
         {children}
       </div>
       <BottomNav />

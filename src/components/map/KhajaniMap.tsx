@@ -32,6 +32,7 @@ export function KhajaniMap({ places }: KhajaniMapProps) {
   const markersRef = useRef<Map<string, google.maps.Marker>>(new Map());
   const infoWindowRef = useRef<google.maps.InfoWindow | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const rootRef = useRef<ReturnType<typeof import('react-dom/client')['createRoot']> | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -40,26 +41,36 @@ export function KhajaniMap({ places }: KhajaniMapProps) {
     if (!mapRef.current) return;
 
     async function init() {
-      getGoogleMapsLoader();
-      const { Map } = await importLibrary('maps') as google.maps.MapsLibrary;
+      try {
+        getGoogleMapsLoader();
+        const { Map } = await importLibrary('maps') as google.maps.MapsLibrary;
 
-      const map = new Map(mapRef.current!, {
-        center: KATHMANDU_CENTER,
-        zoom: 13,
-        disableDefaultUI: true,
-        zoomControl: true,
-        gestureHandling: 'greedy',
-        clickableIcons: false,
-      });
+        const map = new Map(mapRef.current!, {
+          center: KATHMANDU_CENTER,
+          zoom: 13,
+          disableDefaultUI: true,
+          zoomControl: true,
+          gestureHandling: 'greedy',
+          clickableIcons: false,
+        });
 
-      mapInstanceRef.current = map;
-      infoWindowRef.current = new google.maps.InfoWindow({ disableAutoPan: false });
+        mapInstanceRef.current = map;
+        infoWindowRef.current = new google.maps.InfoWindow({ disableAutoPan: false });
 
-      // Close infowindow on map click
-      map.addListener('click', () => setSelectedPlace(null));
+        map.addListener('click', () => setSelectedPlace(null));
+        setMapReady(true);
+      } catch (err) {
+        console.error('Map init failed:', err);
+      }
     }
 
     init();
+  }, []);
+
+  // Cleanup React root on unmount to prevent leak
+  useEffect(() => () => {
+    rootRef.current?.unmount();
+    rootRef.current = null;
   }, []);
 
   // Sync markers when places array changes
@@ -107,7 +118,7 @@ export function KhajaniMap({ places }: KhajaniMapProps) {
         });
       }
     }
-  }, [places]);
+  }, [places, mapReady]);
 
   // Render PlaceMiniCard inside InfoWindow when a place is selected
   useEffect(() => {

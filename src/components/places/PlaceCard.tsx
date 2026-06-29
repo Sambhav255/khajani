@@ -38,7 +38,7 @@ export function PlaceCard({ place, avgRating }: PlaceCardProps) {
           <div className="flex items-center gap-1.5 text-xs text-gray-400 flex-wrap">
             {place.area && <span>{place.area}</span>}
             {place.cuisine && <><span>·</span><span>{place.cuisine}</span></>}
-            {place.price_level != null && <><span>·</span><span>{priceSymbol(place.price_level)}</span></>}
+            {!!place.price_level && <><span>·</span><span>{priceSymbol(place.price_level)}</span></>}
           </div>
 
           <div className="flex items-center justify-between mt-2.5">

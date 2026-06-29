@@ -7,6 +7,8 @@ import { PlaceCard } from '@/components/places/PlaceCard';
 import { PlaceCardSkeleton } from '@/components/places/PlaceCardSkeleton';
 import { PlaceFilters } from '@/components/places/PlaceFilters';
 import { usePlaces } from '@/hooks/usePlaces';
+import { useAllRatings } from '@/hooks/useAllRatings';
+import { useIdentityContext } from '@/context/IdentityContext';
 import { PlaceStatus, Place } from '@/types';
 
 type SortOption = 'newest' | 'oldest' | 'google_rating' | 'name';
@@ -14,6 +16,8 @@ type SortOption = 'newest' | 'oldest' | 'google_rating' | 'name';
 export default function WishlistPage() {
   const router = useRouter();
   const { places, loading } = usePlaces();
+  const allRatings = useAllRatings();
+  const { myName } = useIdentityContext();
   const [statusFilter, setStatusFilter] = useState<PlaceStatus | 'all'>('all');
   const [areaFilter, setAreaFilter] = useState('All areas');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
@@ -105,9 +109,12 @@ export default function WishlistPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {filtered.map((place) => (
-              <PlaceCard key={place.id} place={place} />
-            ))}
+            {filtered.map((place) => {
+              const myRating = allRatings.find(
+                (r) => r.place_id === place.id && r.user_name === myName
+              );
+              return <PlaceCard key={place.id} place={place} avgRating={myRating?.stars} />;
+            })}
             <p className="text-center text-xs text-gray-300 py-2">
               {filtered.length} {filtered.length === 1 ? 'place' : 'places'}
             </p>

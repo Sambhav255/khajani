@@ -44,3 +44,6 @@ create policy "public read ratings"  on public.ratings for select using (true);
 create policy "public insert ratings" on public.ratings for insert with check (true);
 create policy "public update ratings" on public.ratings for update using (true);
 create policy "public delete ratings" on public.ratings for delete using (true);
+
+-- Enable Realtime for live sync between devices
+alter publication supabase_realtime add table public.places, public.ratings;

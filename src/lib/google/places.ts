@@ -8,6 +8,14 @@ const KATHMANDU_BOUNDS = {
   west: 85.20,
 };
 
+const PRICE_LEVEL_MAP: Record<string, number> = {
+  FREE: 0,
+  INEXPENSIVE: 1,
+  MODERATE: 2,
+  EXPENSIVE: 3,
+  VERY_EXPENSIVE: 4,
+};
+
 export interface PlaceSuggestion {
   placeId: string;
   mainText: string;
@@ -28,109 +36,111 @@ export interface PlaceDetails {
   price_level: number | null;
 }
 
-export async function searchPlaces(query: string): Promise<PlaceSuggestion[]> {
-  getGoogleMapsLoader(); // ensure singleton is created (sets API key)
-  await importLibrary('places');
+// Session token persists across search queries and is cleared after fetchFields —
+// this groups autocomplete + detail lookup into a single billing session.
+let activeSessionToken: google.maps.places.AutocompleteSessionToken | null = null;
+const predictionCache = new Map<string, google.maps.places.PlacePrediction>();
 
-  return new Promise((resolve) => {
-    const service = new google.maps.places.AutocompleteService();
-    service.getPlacePredictions(
-      {
-        input: query,
-        locationBias: new google.maps.LatLngBounds(
-          new google.maps.LatLng(KATHMANDU_BOUNDS.south, KATHMANDU_BOUNDS.west),
-          new google.maps.LatLng(KATHMANDU_BOUNDS.north, KATHMANDU_BOUNDS.east)
-        ),
-        types: ['restaurant', 'food', 'cafe', 'bar', 'meal_takeaway'],
-      },
-      (predictions, status) => {
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !predictions) {
-          resolve([]);
-          return;
-        }
-        resolve(
-          predictions.map((p) => ({
-            placeId: p.place_id,
-            mainText: p.structured_formatting.main_text,
-            secondaryText: p.structured_formatting.secondary_text,
-            description: p.description,
-          }))
-        );
-      }
-    );
+function extractArea(components: google.maps.places.AddressComponent[] | undefined): string | null {
+  const areaTypes = ['neighborhood', 'sublocality_level_1', 'sublocality', 'locality'];
+  for (const type of areaTypes) {
+    const component = components?.find((c) => c.types.includes(type));
+    if (component?.longText) return component.longText;
+  }
+  return null;
+}
+
+export async function searchPlaces(query: string): Promise<PlaceSuggestion[]> {
+  getGoogleMapsLoader();
+  const { AutocompleteSuggestion, AutocompleteSessionToken } =
+    await importLibrary('places') as google.maps.PlacesLibrary;
+
+  if (!activeSessionToken) {
+    activeSessionToken = new AutocompleteSessionToken();
+  }
+
+  const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
+    input: query,
+    sessionToken: activeSessionToken,
+    locationBias: KATHMANDU_BOUNDS,
   });
+
+  const results: PlaceSuggestion[] = [];
+  for (const suggestion of suggestions) {
+    const prediction = suggestion.placePrediction;
+    if (!prediction) continue;
+    predictionCache.set(prediction.placeId, prediction);
+    results.push({
+      placeId: prediction.placeId,
+      mainText: prediction.mainText?.text ?? prediction.text.text,
+      secondaryText: prediction.secondaryText?.text ?? '',
+      description: prediction.text.text,
+    });
+  }
+  return results;
 }
 
 export async function fetchPlaceDetails(placeId: string): Promise<PlaceDetails | null> {
-  getGoogleMapsLoader(); // ensure singleton is created (sets API key)
-  await importLibrary('places');
+  getGoogleMapsLoader();
+  const { Place } = await importLibrary('places') as google.maps.PlacesLibrary;
 
-  const mapDiv = document.createElement('div');
-  const map = new google.maps.Map(mapDiv);
-  const service = new google.maps.places.PlacesService(map);
+  try {
+    // Reuse cached prediction so the session token is automatically forwarded
+    const cached = predictionCache.get(placeId);
+    const place = cached ? cached.toPlace() : new Place({ id: placeId });
 
-  return new Promise((resolve) => {
-    service.getDetails(
-      {
-        placeId,
-        fields: [
-          'name',
-          'place_id',
-          'formatted_address',
-          'address_components',
-          'geometry',
-          'photos',
-          'opening_hours',
-          'rating',
-          'price_level',
-          'vicinity',
-        ],
-      },
-      (place, status) => {
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
-          resolve(null);
-          return;
-        }
+    await place.fetchFields({
+      fields: [
+        'id',
+        'displayName',
+        'formattedAddress',
+        'addressComponents',
+        'location',
+        'photos',
+        'regularOpeningHours',
+        'rating',
+        'priceLevel',
+      ],
+    });
 
-        let area: string | null = null;
-        const areaTypes = ['neighborhood', 'sublocality_level_1', 'sublocality', 'locality'];
-        for (const type of areaTypes) {
-          const component = place.address_components?.find((c) => c.types.includes(type));
-          if (component) {
-            area = component.long_name;
-            break;
-          }
-        }
+    // End the billing session after the first fetchFields call
+    activeSessionToken = null;
+    predictionCache.clear();
 
-        let photo_url: string | null = null;
-        if (place.photos && place.photos.length > 0) {
-          photo_url = place.photos[0].getUrl({ maxWidth: 800, maxHeight: 600 });
-        }
+    let photo_url: string | null = null;
+    if (place.photos && place.photos.length > 0) {
+      photo_url = place.photos[0].getURI({ maxWidth: 800, maxHeight: 600 });
+    }
 
-        let hours: Record<string, unknown> | null = null;
-        if (place.opening_hours) {
-          hours = {
-            weekday_text: place.opening_hours.weekday_text,
-            periods: place.opening_hours.periods?.map((p) => ({
-              open: p.open,
-              close: p.close,
-            })),
-          };
-        }
+    let hours: Record<string, unknown> | null = null;
+    if (place.regularOpeningHours) {
+      hours = {
+        weekday_text: place.regularOpeningHours.weekdayDescriptions,
+        periods: place.regularOpeningHours.periods?.map((p) => ({
+          open: p.open,
+          close: p.close,
+        })),
+      };
+    }
 
-        resolve({
-          name: place.name ?? '',
-          google_place_id: place.place_id ?? placeId,
-          address: place.formatted_address ?? place.vicinity ?? '',
-          area,
-          lat: place.geometry?.location?.lat() ?? 0,
-          lng: place.geometry?.location?.lng() ?? 0,
-          photo_url,
-          hours,
-          google_rating: place.rating ?? null,
-          price_level: place.price_level ?? null,
-        });
-      }
-    );
-  });
+    const price_level =
+      place.priceLevel && place.priceLevel in PRICE_LEVEL_MAP
+        ? PRICE_LEVEL_MAP[place.priceLevel]
+        : null;
+
+    return {
+      name: place.displayName ?? '',
+      google_place_id: place.id ?? placeId,
+      address: place.formattedAddress ?? '',
+      area: extractArea(place.addressComponents),
+      lat: place.location?.lat() ?? 0,
+      lng: place.location?.lng() ?? 0,
+      photo_url,
+      hours,
+      google_rating: place.rating ?? null,
+      price_level,
+    };
+  } catch {
+    return null;
+  }
 }
