@@ -29,9 +29,14 @@ export function usePlaces() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'places' },
-        (payload) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (payload: any) => {
           if (payload.eventType === 'INSERT') {
-            setPlaces((prev) => [payload.new as Place, ...prev]);
+            setPlaces((prev) =>
+              prev.some((p) => p.id === (payload.new as Place).id)
+                ? prev
+                : [payload.new as Place, ...prev]
+            );
           } else if (payload.eventType === 'UPDATE') {
             setPlaces((prev) =>
               prev.map((p) => (p.id === payload.new.id ? (payload.new as Place) : p))

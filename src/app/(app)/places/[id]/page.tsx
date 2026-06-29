@@ -97,10 +97,9 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
     : null;
 
   const weekdayText = (place.hours?.weekday_text as string[] | undefined) ?? [];
-  const todayDow = new Date().getDay();
-  const todayIdx = todayDow === 0 ? 6 : todayDow - 1;
+  const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
 
-  const priceStr = place.price_level ? priceSymbol(place.price_level) : null;
+  const priceStr = place.price_level != null ? priceSymbol(place.price_level) : null;
 
   return (
     <div className="max-w-lg mx-auto pb-6">
@@ -108,7 +107,7 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
         title={place.name}
         showBack
         right={
-          <button onClick={() => setDeleteConfirm(true)} className="p-1.5 text-gray-300 hover:text-red-400 transition-colors">
+          <button onClick={() => setDeleteConfirm(true)} aria-label="Remove place" className="p-1.5 text-gray-300 hover:text-red-400 transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
@@ -225,7 +224,7 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
                 const colonIdx = h.indexOf(': ');
                 const day = colonIdx > -1 ? h.slice(0, colonIdx) : h;
                 const hours = colonIdx > -1 ? h.slice(colonIdx + 2) : '';
-                const isToday = i === todayIdx;
+                const isToday = day.toLowerCase() === todayName.toLowerCase();
                 return (
                   <div key={i} className={cn('flex gap-3 text-xs', isToday ? 'font-semibold' : '')}>
                     <span className={cn('w-24 shrink-0', isToday ? 'text-rose-500' : 'text-gray-400')}>{day}</span>

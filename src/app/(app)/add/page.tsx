@@ -49,8 +49,8 @@ export default function AddPlacePage() {
       address: isManual ? undefined : (selected.address || undefined),
       area: selected.area ?? undefined,
       // Don't store hardcoded city-center coords for manual entries
-      lat: isManual ? undefined : (selected.lat || undefined),
-      lng: isManual ? undefined : (selected.lng || undefined),
+      lat: isManual ? undefined : (selected.lat ?? undefined),
+      lng: isManual ? undefined : (selected.lng ?? undefined),
       photo_url: selected.photo_url ?? undefined,
       hours: selected.hours ?? undefined,
       google_rating: selected.google_rating ?? undefined,

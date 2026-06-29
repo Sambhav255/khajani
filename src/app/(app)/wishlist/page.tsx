@@ -61,6 +61,7 @@ export default function WishlistPage() {
           wantToTry.length > 0 ? (
             <button
               onClick={handleSurprise}
+              aria-label="Surprise me — pick a random place to try"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100 active:scale-95 transition-all"
             >
               <span>🎲</span>
