@@ -39,8 +39,8 @@ export function useRatings(placeId: string) {
   const myRating = myName ? (ratings.find((r) => r.user_name === myName) ?? null) : null;
   const partnerRating = partnerName ? (ratings.find((r) => r.user_name === partnerName) ?? null) : null;
 
-  async function upsertRating(stars: number, note: string, visitedDate: string): Promise<boolean> {
-    if (!myName) return false;
+  async function upsertRating(stars: number, note: string, visitedDate: string): Promise<string | null> {
+    if (!myName) return 'No identity set — pick Sambhav or Sharbani first.';
     const { error } = await supabase.from('ratings').upsert({
       place_id: placeId,
       user_name: myName,
@@ -48,9 +48,12 @@ export function useRatings(placeId: string) {
       note: note || null,
       visited_date: visitedDate || null,
     }, { onConflict: 'place_id,user_name' });
-    if (error) { console.error('upsertRating:', error); return false; }
+    if (error) {
+      console.error('upsertRating:', error);
+      return error.message;
+    }
     fetchRatings();
-    return true;
+    return null;
   }
 
   return { ratings, myRating, partnerRating, loading, upsertRating };

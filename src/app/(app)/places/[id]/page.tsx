@@ -281,11 +281,11 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ id: stri
           key={myRating?.id ?? 'new-rating'}
           existing={myRating}
           onSave={async (stars, note, date) => {
-            const ok = await upsertRating(stars, note, date);
-            if (ok) {
+            const err = await upsertRating(stars, note, date);
+            if (!err) {
               setRatingModalOpen(false);
             } else {
-              setToast('Could not save rating. Try again.');
+              setToast(err);
             }
           }}
         />
