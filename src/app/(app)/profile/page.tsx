@@ -1,11 +1,13 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { TopBar } from '@/components/layout/TopBar';
 import { useIdentityContext } from '@/context/IdentityContext';
 import { usePlaces } from '@/hooks/usePlaces';
 
 export default function ProfilePage() {
-  const { myName, partnerName, signOut } = useIdentityContext();
+  const router = useRouter();
+  const { myName, partnerName, clearIdentity } = useIdentityContext();
   const { places } = usePlaces();
 
   const stats = {
@@ -16,6 +18,16 @@ export default function ProfilePage() {
   };
 
   const initial = (name: string | null) => name?.[0]?.toUpperCase() ?? '?';
+
+  async function handleLockApp() {
+    await fetch('/api/unlock', { method: 'DELETE' });
+    clearIdentity();
+    router.push('/');
+  }
+
+  function handleSwitchPerson() {
+    clearIdentity();
+  }
 
   return (
     <div className="max-w-lg mx-auto">
@@ -41,12 +53,20 @@ export default function ProfilePage() {
             {myName && partnerName ? `${myName} & ${partnerName}'s food map` : 'Your food map'}
           </p>
 
-          <button
-            onClick={() => signOut()}
-            className="w-full py-2.5 text-sm font-semibold rounded-xl border-2 border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-700 active:scale-95 transition-all"
-          >
-            Sign out
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={handleSwitchPerson}
+              className="w-full py-2.5 text-sm font-semibold rounded-xl border-2 border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-700 active:scale-95 transition-all"
+            >
+              Switch person
+            </button>
+            <button
+              onClick={handleLockApp}
+              className="w-full py-2.5 text-sm font-semibold rounded-xl border-2 border-rose-100 text-rose-400 hover:border-rose-200 hover:text-rose-500 active:scale-95 transition-all"
+            >
+              Lock app
+            </button>
+          </div>
         </div>
 
         {/* Stats */}

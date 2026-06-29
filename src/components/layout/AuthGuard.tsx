@@ -3,39 +3,49 @@
 import { useState } from 'react';
 import { useIdentityContext } from '@/context/IdentityContext';
 import { UserName, USERS } from '@/types';
-import { createClient } from '@/lib/supabase/client';
 
-export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { myName, ready, session, setMyName } = useIdentityContext();
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+interface AuthGuardProps {
+  children: React.ReactNode;
+  initiallyUnlocked?: boolean;
+}
 
-  async function handleSendMagicLink(e: React.FormEvent) {
+export function AuthGuard({ children, initiallyUnlocked = false }: AuthGuardProps) {
+  const { myName, ready, setMyName } = useIdentityContext();
+  const [unlocked, setUnlocked] = useState(initiallyUnlocked);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinLoading, setPinLoading] = useState(false);
+
+  async function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    const supabase = createClient();
-    await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    setLoading(false);
-    setSent(true);
-  }
-
-  function handleSetName(name: UserName) {
-    setSaving(true);
-    setMyName(name);
+    setPinLoading(true);
+    setPinError('');
+    try {
+      const res = await fetch('/api/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      if (res.ok) {
+        setUnlocked(true);
+        setPin('');
+      } else {
+        setPinError('Wrong PIN. Try again.');
+        setPin('');
+      }
+    } catch {
+      setPinError('Something went wrong. Try again.');
+    } finally {
+      setPinLoading(false);
+    }
   }
 
   if (!ready) {
     return <div className="min-h-screen bg-white" />;
   }
 
-  if (!session) {
+  // Step A: PIN gate
+  if (!unlocked) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-white">
         <div className="w-full max-w-xs text-center">
@@ -46,34 +56,32 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             <span className="text-2xl font-bold text-gray-900 tracking-tight">Khajani</span>
           </div>
           <p className="text-gray-500 text-sm mb-8">Your shared food map for the Kathmandu Valley</p>
-          {sent ? (
-            <p className="text-sm text-gray-600">
-              Check your email — we sent a magic link to <strong>{email}</strong>
-            </p>
-          ) : (
-            <form onSubmit={handleSendMagicLink} className="flex flex-col gap-3">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your@email.com"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 text-gray-900 text-sm placeholder:text-gray-400 focus:outline-none focus:border-rose-300 transition-colors"
-              />
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-4 rounded-2xl bg-rose-500 text-white font-semibold text-lg hover:bg-rose-600 active:scale-[0.98] transition-all disabled:opacity-60"
-              >
-                {loading ? 'Sending…' : 'Send magic link'}
-              </button>
-            </form>
-          )}
+          <form onSubmit={handleUnlock} className="flex flex-col gap-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              required
+              autoFocus
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="Enter PIN"
+              className="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 text-gray-900 text-center text-xl tracking-widest placeholder:text-gray-400 placeholder:text-base placeholder:tracking-normal focus:outline-none focus:border-rose-300 transition-colors"
+            />
+            {pinError && <p className="text-sm text-rose-500">{pinError}</p>}
+            <button
+              type="submit"
+              disabled={pinLoading || !pin}
+              className="w-full py-4 rounded-2xl bg-rose-500 text-white font-semibold text-lg hover:bg-rose-600 active:scale-[0.98] transition-all disabled:opacity-60"
+            >
+              {pinLoading ? 'Checking…' : 'Unlock'}
+            </button>
+          </form>
         </div>
       </div>
     );
   }
 
+  // Step B: Identity picker
   if (!myName) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-white">
@@ -85,31 +93,24 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             <span className="text-2xl font-bold text-gray-900 tracking-tight">Khajani</span>
           </div>
           <p className="text-gray-500 text-sm mb-8">Your shared food map for the Kathmandu Valley</p>
-          {saving ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="w-6 h-6 rounded-full border-2 border-rose-200 border-t-rose-500 animate-spin" />
-            </div>
-          ) : (
-            <>
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Who are you?</p>
-              <div className="flex flex-col gap-3">
-                {USERS.map((name) => (
-                  <button
-                    key={name}
-                    onClick={() => handleSetName(name as UserName)}
-                    className="w-full py-4 rounded-2xl border-2 border-rose-100 bg-rose-50 text-rose-700 font-semibold text-lg hover:bg-rose-100 hover:border-rose-300 active:scale-[0.98] transition-all"
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-gray-400 mt-6">One-time setup · saved to your account</p>
-            </>
-          )}
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Who are you?</p>
+          <div className="flex flex-col gap-3">
+            {USERS.map((name) => (
+              <button
+                key={name}
+                onClick={() => setMyName(name as UserName)}
+                className="w-full py-4 rounded-2xl border-2 border-rose-100 bg-rose-50 text-rose-700 font-semibold text-lg hover:bg-rose-100 hover:border-rose-300 active:scale-[0.98] transition-all"
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-gray-400 mt-6">One-time setup · saved on this device</p>
         </div>
       </div>
     );
   }
 
+  // Step C: render children
   return <>{children}</>;
 }

@@ -27,7 +27,7 @@ There is **no login**. On first open, the app asks "Who are you? Sambhav / Sharb
 | Language | TypeScript |
 | Styling | Tailwind CSS v4 |
 | Database + Realtime | Supabase (Postgres + Realtime) |
-| Auth | **None** — identity is just a name in `localStorage` |
+| Auth | Shared PIN (httpOnly cookie `khajani_unlocked`) + localStorage identity |
 | Maps | Google Maps JavaScript API (`google.maps.Marker`, InfoWindow) |
 | Places autocomplete | Google Places API (AutocompleteService + PlacesService) |
 | Hosting target | Vercel |
@@ -143,7 +143,14 @@ RLS is enabled but all policies are `using (true)` — publicly readable/writabl
 
 ## Identity model
 
-No auth whatsoever. `IdentityContext` reads `localStorage.getItem('khajani_identity')`. On first open, `AuthGuard` renders a full-screen picker: two big buttons — Sambhav / Sharbani. After tapping, it's saved and never shown again (unless you switch on the Profile page).
+Two-layer auth:
+
+1. **PIN gate** — a shared 4–6 digit PIN stored in `KHAJANI_PIN` (server-only env var, never `NEXT_PUBLIC_`). On first visit, `AuthGuard` shows a PIN entry form. Correct PIN → `POST /api/unlock` → sets httpOnly cookie `khajani_unlocked=1` (1-year expiry). `src/proxy.ts` protects all `/(app)/` routes and redirects to `/` if the cookie is missing.
+
+2. **Identity picker** — after unlocking, `AuthGuard` checks `localStorage.getItem('khajani_identity')`. If not set, shows Sambhav / Sharbani buttons. The choice is saved to `localStorage` and never shown again unless you tap "Switch person" on the Profile page.
+
+**Lock app** (Profile page) → `DELETE /api/unlock` clears the cookie → next visit requires PIN again.
+**Switch person** → clears `localStorage` identity only (stays unlocked).
 
 `usePlaces` has no user dependency — it fetches all places.
 `useRatings` uses `myName` / `partnerName` strings to split ratings into "mine" vs "theirs".
@@ -159,6 +166,7 @@ NEXT_PUBLIC_SUPABASE_URL=        # from Supabase Dashboard → Settings → API
 NEXT_PUBLIC_SUPABASE_ANON_KEY=   # same page, "anon public" key
 SUPABASE_SERVICE_ROLE_KEY=       # same page — only used server-side if needed
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY= # Google Cloud Console → Credentials
+KHAJANI_PIN=                     # 4-6 digit shared PIN — server-only, never NEXT_PUBLIC_
 ```
 
 ---
@@ -192,7 +200,7 @@ npm run dev
 
 - [ ] Push to a GitHub repo
 - [ ] Import in [vercel.com](https://vercel.com) → it auto-detects Next.js
-- [ ] Add all 4 env vars in Vercel → Settings → Environment Variables
+- [ ] Add all 5 env vars in Vercel → Settings → Environment Variables (including `KHAJANI_PIN`)
 - [ ] Set Google API key HTTP referrer restriction to `*.vercel.app` or your custom domain
 - [ ] Deploy → add to both home screens as a PWA (Share → Add to Home Screen on iOS)
 
